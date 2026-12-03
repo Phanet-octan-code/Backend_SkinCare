@@ -54,6 +54,7 @@ class GoogleOAuthAuthenticationTest extends TestCase
     private function mockSocialiteGoogleUser(SocialiteUser $socialiteUser): void
     {
         $provider = Mockery::mock(SocialiteProvider::class);
+        $provider->shouldReceive('redirectUrl')->zeroOrMoreTimes()->andReturnSelf();
         $provider->shouldReceive('user')->once()->andReturn($socialiteUser);
         Socialite::shouldReceive('driver')->with('google')->once()->andReturn($provider);
     }
@@ -328,6 +329,7 @@ class GoogleOAuthAuthenticationTest extends TestCase
 
         // 3. Invalid OAuth CSRF state
         $provider = Mockery::mock(SocialiteProvider::class);
+        $provider->shouldReceive('redirectUrl')->zeroOrMoreTimes()->andReturnSelf();
         $provider->shouldReceive('user')->once()->andThrow(new InvalidStateException('State mismatch'));
         Socialite::shouldReceive('driver')->with('google')->once()->andReturn($provider);
 
@@ -370,6 +372,22 @@ class GoogleOAuthAuthenticationTest extends TestCase
         $this->assertEquals(
             'http://localhost:5173/Frontend_SkinCare_Ecommerce/auth/google/callback?error=account_inactive',
             $res->headers->get('Location')
+        );
+    }
+
+    #[Test]
+    public function google_redirect_overrides_loopback_uri_for_non_loopback_host(): void
+    {
+        config(['services.google.redirect' => 'http://localhost:8000/api/auth/google/callback']);
+
+        $response = $this->get('https://backend-skincare-ng5o.onrender.com/api/auth/google/redirect');
+        $response->assertStatus(302);
+
+        $location = (string) $response->headers->get('Location');
+        $this->assertStringStartsWith('https://accounts.google.com/o/oauth2/auth', $location);
+        $this->assertStringContainsString(
+            'redirect_uri=' . urlencode('https://backend-skincare-ng5o.onrender.com/api/auth/google/callback'),
+            $location
         );
     }
 }

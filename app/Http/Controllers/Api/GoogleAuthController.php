@@ -48,6 +48,7 @@ class GoogleAuthController extends Controller
         $request->session()->put('google_oauth_redirect_to', $redirectTo);
 
         return Socialite::driver('google')
+            ->redirectUrl($this->resolveEffectiveRedirectUri($request))
             ->scopes(['openid', 'profile', 'email'])
             ->with(['prompt' => 'select_account'])
             ->redirect();
@@ -88,7 +89,9 @@ class GoogleAuthController extends Controller
 
         // 4. Verify CSRF OAuth state and fetch authenticated Google user server-side
         try {
-            $googleUser = Socialite::driver('google')->user();
+            $googleUser = Socialite::driver('google')
+                ->redirectUrl($this->resolveEffectiveRedirectUri($request))
+                ->user();
         } catch (InvalidStateException $e) {
             Log::warning('Google OAuth rejected due to invalid or expired state.');
             return $this->redirectWithError($frontendBaseUrl, 'invalid_state');
@@ -282,6 +285,27 @@ class GoogleAuthController extends Controller
         }
 
         return true;
+    }
+
+    /**
+     * Resolve effective OAuth callback URI, preventing a copied localhost value from breaking production.
+     */
+    private function resolveEffectiveRedirectUri(Request $request): string
+    {
+        $configured = trim((string) config('services.google.redirect'));
+        $requestHost = strtolower((string) $request->getHost());
+        $loopbacks = ['localhost', '127.0.0.1', '::1'];
+
+        if ($requestHost !== '' && !in_array($requestHost, $loopbacks, true)) {
+            $parsed = parse_url($configured);
+            $configuredHost = strtolower((string) ($parsed['host'] ?? ''));
+            if ($configured === '' || in_array($configuredHost, $loopbacks, true)) {
+                $scheme = (app()->environment('production') || $request->isSecure()) ? 'https' : $request->getScheme();
+                return "{$scheme}://{$request->getHttpHost()}/api/auth/google/callback";
+            }
+        }
+
+        return $configured;
     }
 
     /**
