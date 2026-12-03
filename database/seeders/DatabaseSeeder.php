@@ -49,6 +49,7 @@ class DatabaseSeeder extends Seeder
             $this->seedAttendances();
             $this->seedSales($products, $customers);
             $this->seedStockTransfers($products);
+            $this->call(DeliveryCompanySeeder::class);
         });
     }
 

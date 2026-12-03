@@ -6,10 +6,17 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Support\Facades\App;
+use Illuminate\Support\Facades\Cache;
 
 class ShippingZone extends Model
 {
     use HasFactory;
+
+    protected static function booted(): void
+    {
+        static::saved(fn () => Cache::forget('active_shipping_zones'));
+        static::deleted(fn () => Cache::forget('active_shipping_zones'));
+    }
 
     protected $fillable = [
         'code',
@@ -52,7 +59,9 @@ class ShippingZone extends Model
      */
     public static function resolveForAddress(?string $address, ?string $preferredCode = null): ?self
     {
-        $zones = static::where('is_active', true)->get();
+        $zones = Cache::remember('active_shipping_zones', 300, function () {
+            return static::where('is_active', true)->get();
+        });
         if ($zones->isEmpty()) {
             return null;
         }

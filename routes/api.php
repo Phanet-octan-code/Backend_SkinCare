@@ -9,8 +9,33 @@ use App\Http\Controllers\Api\CustomerNotificationController;
 use App\Http\Controllers\Api\CustomerOrderController;
 use App\Http\Controllers\Api\CustomerSubscriptionController;
 use App\Http\Controllers\Api\CustomerWishlistController;
+use App\Http\Controllers\Api\GoogleAuthController;
 use App\Http\Controllers\Api\StorefrontController;
 use Illuminate\Support\Facades\Route;
+
+/*
+|--------------------------------------------------------------------------
+| Google OAuth 2.0 & Unified Auth API Routes (/api/auth/*)
+|--------------------------------------------------------------------------
+*/
+Route::prefix('auth')->group(function () {
+    Route::middleware([
+        \Illuminate\Cookie\Middleware\EncryptCookies::class,
+        \Illuminate\Cookie\Middleware\AddQueuedCookiesToResponse::class,
+        \Illuminate\Session\Middleware\StartSession::class,
+        'throttle:60,1',
+    ])->group(function () {
+        Route::get('/google/redirect', [GoogleAuthController::class, 'redirect']);
+        Route::get('/google/callback', [GoogleAuthController::class, 'callback']);
+    });
+
+    Route::middleware('throttle:30,1')->post('/google/exchange', [GoogleAuthController::class, 'exchange']);
+
+    Route::middleware(['auth:sanctum', 'throttle:120,1'])->group(function () {
+        Route::post('/logout', [CustomerAuthController::class, 'logout']);
+        Route::get('/user', [CustomerAuthController::class, 'profile']);
+    });
+});
 
 /*
 |--------------------------------------------------------------------------
@@ -52,6 +77,15 @@ Route::prefix('v1')->middleware(['throttle:120,1'])->group(function () {
     // Order Tracking (Public / Guest / Member)
     Route::post('/orders/track', [CustomerOrderController::class, 'track']);
 
+    // Cambodia Delivery & Logistics (Public / Checkout)
+    Route::prefix('delivery')->group(function () {
+        Route::get('/companies', [\App\Http\Controllers\Api\DeliveryApiController::class, 'companies']);
+        Route::post('/calculate', [\App\Http\Controllers\Api\DeliveryApiController::class, 'calculateRate']);
+        Route::get('/geography', [\App\Http\Controllers\Api\DeliveryApiController::class, 'cambodiaGeography']);
+        Route::get('/track/{identifier}', [\App\Http\Controllers\Api\DeliveryApiController::class, 'tracking']);
+        Route::post('/khqr', [\App\Http\Controllers\Api\DeliveryApiController::class, 'generateKhqr']);
+    });
+
     // ──────────────────────────────────────────────
     // 2. CUSTOMER AUTHENTICATION (Public)
     // ──────────────────────────────────────────────
@@ -69,9 +103,18 @@ Route::prefix('v1')->middleware(['throttle:120,1'])->group(function () {
     Route::post('/orders/{order}/verify-payment', [CheckoutController::class, 'verifyPayment']);
 
     // ──────────────────────────────────────────────
-    // 4. AUTHENTICATED CUSTOMER PORTAL (Sanctum)
+    // 4. AUTHENTICATED CUSTOMER PORTAL & DASHBOARD (Sanctum)
     // ──────────────────────────────────────────────
     Route::middleware('auth:sanctum')->group(function () {
+        // Management Dashboard Progressive APIs
+        Route::prefix('dashboard')->group(function () {
+            Route::get('/stats', [\App\Http\Controllers\DashboardController::class, 'statsApi']);
+            Route::get('/charts', [\App\Http\Controllers\DashboardController::class, 'chartsApi']);
+            Route::get('/recent-sales', [\App\Http\Controllers\DashboardController::class, 'recentSalesApi']);
+            Route::get('/bestsellers', [\App\Http\Controllers\DashboardController::class, 'bestSellersApi']);
+            Route::get('/inventory-alerts', [\App\Http\Controllers\DashboardController::class, 'inventoryAlertsApi']);
+        });
+
         // Customer profile
         Route::prefix('customer')->group(function () {
             Route::post('/logout', [CustomerAuthController::class, 'logout']);

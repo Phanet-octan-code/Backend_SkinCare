@@ -4,9 +4,7 @@ namespace App\Services;
 
 use App\Models\Bundle;
 use App\Models\BundleItem;
-use App\Models\Product;
 use Illuminate\Support\Facades\DB;
-use InvalidArgumentException;
 
 class BundleService
 {

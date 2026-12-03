@@ -35,4 +35,23 @@ return [
         ],
     ],
 
+    'google' => [
+        'client_id' => env('GOOGLE_CLIENT_ID'),
+        'client_secret' => env('GOOGLE_CLIENT_SECRET'),
+        'redirect' => env(
+            'GOOGLE_REDIRECT_URI',
+            rtrim(
+                preg_match('#^https?://#i', (string) env('APP_URL', 'http://localhost:8000'))
+                    ? (string) env('APP_URL', 'http://localhost:8000')
+                    : 'https://' . ltrim((string) env('APP_URL', 'localhost:8000'), '/'),
+                '/'
+            ) . '/api/auth/google/callback'
+        ),
+        'frontend_url' => env('FRONTEND_URL', 'http://localhost:5173/Frontend_SkinCare_Ecommerce'),
+        'allowed_frontend_origins' => array_filter(array_map('trim', explode(',', env(
+            'GOOGLE_ALLOWED_FRONTEND_ORIGINS',
+            'http://localhost:5173,http://127.0.0.1:5173,https://phanet-octan-code.github.io'
+        )))),
+    ],
+
 ];

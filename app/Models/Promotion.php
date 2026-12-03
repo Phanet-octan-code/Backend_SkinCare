@@ -100,11 +100,23 @@ class Promotion extends Model
 
     public function isGeneral(): bool
     {
+        if ($this->relationLoaded('products')) {
+            return $this->products->isEmpty();
+        }
+
         return $this->products()->count() === 0;
     }
 
     public function appliesToProduct(int $productId): bool
     {
+        if ($this->relationLoaded('products')) {
+            if ($this->products->isEmpty()) {
+                return true;
+            }
+
+            return $this->products->contains('id', $productId);
+        }
+
         if ($this->isGeneral()) {
             return true;
         }

@@ -89,32 +89,46 @@
 
     <!-- Quick Role Switcher for Testing & Demonstration -->
     <div class="border-top pt-3 mt-2" style="border-color: var(--border-color) !important;">
-        <p class="small fw-semibold text-muted mb-2 text-center" style="font-size: 0.76rem; letter-spacing: 0.4px; text-transform: uppercase;">
-            Demo Quick Login Presets
-        </p>
+        <div class="d-flex justify-content-between align-items-center mb-2">
+            <span class="small fw-semibold text-muted" style="font-size: 0.74rem; letter-spacing: 0.4px; text-transform: uppercase;">
+                Demo Quick Login Presets
+            </span>
+            <span class="badge bg-light text-secondary border px-2 py-1" style="font-size: 0.68rem; font-family: monospace;">
+                PW: Admin@SkinCare2026
+            </span>
+        </div>
         <div class="d-flex flex-column gap-2">
-            <button type="button" class="role-btn d-flex justify-content-between align-items-center" onclick="fillCredentials('admin@skincare.com', 'Admin@SkinCare2026')">
+            <button type="button" class="role-btn d-flex justify-content-between align-items-center" onclick="fillCredentials('admin@skincare.com', 'Admin@SkinCare2026', true)" title="Click to auto sign in as Administrator">
                 <div>
                     <span class="fw-bold" style="color: var(--primary);">Administrator</span>
                     <div class="text-muted" style="font-size: 0.72rem;">admin@skincare.com &bull; Full Access</div>
                 </div>
-                <span class="badge bg-dark badge-role">Admin</span>
+                <div class="d-flex align-items-center gap-1">
+                    <span class="badge bg-dark badge-role">Admin</span>
+                    <i class="bi bi-arrow-right-short text-muted"></i>
+                </div>
             </button>
 
-            <button type="button" class="role-btn d-flex justify-content-between align-items-center" onclick="fillCredentials('manager@skincare.com', 'Admin@SkinCare2026')">
+            <button type="button" class="role-btn d-flex justify-content-between align-items-center" onclick="fillCredentials('manager@skincare.com', 'Admin@SkinCare2026', true)" title="Click to auto sign in as Store Manager">
                 <div>
                     <span class="fw-bold text-dark">Store Manager</span>
                     <div class="text-muted" style="font-size: 0.72rem;">manager@skincare.com &bull; Sales, Inventory & Staff</div>
                 </div>
-                <span class="badge bg-secondary badge-role">Manager</span>
+                <div class="d-flex align-items-center gap-1">
+                    <span class="badge bg-secondary badge-role">Manager</span>
+                    <i class="bi bi-arrow-right-short text-muted"></i>
+                </div>
             </button>
 
-            <button type="button" class="role-btn d-flex justify-content-between align-items-center" onclick="fillCredentials('cashier@skincare.com', 'Admin@SkinCare2026')">
+            <button type="button" class="role-btn d-flex justify-content-between align-items-center" onclick="fillCredentials('cashier@skincare.com', 'Admin@SkinCare2026', true)" title="Click to auto sign in as Lead Cashier">
                 <div>
                     <span class="fw-bold text-dark">Lead Cashier</span>
                     <div class="text-muted" style="font-size: 0.72rem;">cashier@skincare.com &bull; POS & Checkout Only</div>
                 </div>
-                <span class="badge bg-success badge-role">Cashier</span>
+                <div class="d-flex align-items-center gap-1">
+                    <span class="badge bg-success badge-role">Cashier</span>
+                    <i class="bi bi-arrow-right-short text-muted"></i>
+                </div>
             </button>
         </div>
     </div>
@@ -137,10 +151,28 @@
         });
     }
 
-    // Quick role filler helper
-    function fillCredentials(email, password) {
-        document.getElementById('email').value = email;
-        document.getElementById('password').value = password;
+    // Quick role filler helper with optional immediate submit
+    function fillCredentials(email, password, autoSubmit = false) {
+        const emailInput = document.getElementById('email');
+        const passInput = document.getElementById('password');
+        const alertEl = document.querySelector('.alert-danger');
+        if (alertEl) {
+            alertEl.style.display = 'none';
+        }
+        if (emailInput) {
+            emailInput.value = email;
+            emailInput.classList.remove('is-invalid');
+        }
+        if (passInput) {
+            passInput.value = password;
+            passInput.classList.remove('is-invalid');
+        }
+        if (autoSubmit) {
+            const form = document.querySelector('form');
+            if (form) {
+                form.submit();
+            }
+        }
     }
 </script>
 @endpush

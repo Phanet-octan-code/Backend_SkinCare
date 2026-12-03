@@ -6,8 +6,6 @@ use App\Models\Customer;
 use App\Models\LoyaltyTier;
 use App\Models\LoyaltyTransaction;
 use App\Models\Sale;
-use Illuminate\Support\Facades\DB;
-use InvalidArgumentException;
 
 class LoyaltyService
 {

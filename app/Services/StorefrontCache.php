@@ -6,7 +6,7 @@ use Illuminate\Support\Facades\Cache;
 
 class StorefrontCache
 {
-    public const DEFAULT_TTL = 300; // 5 minutes
+    public const DEFAULT_TTL = 86400; // 24 hours (versioned by catalog busts)
 
     /**
      * Get the current global cache version for storefront catalog.
@@ -21,12 +21,12 @@ class StorefrontCache
      */
     public static function bust(): void
     {
+        $newV = time();
         try {
-            Cache::increment('storefront_catalog_version');
-            Cache::increment('dashboard_metrics_version');
+            Cache::put('storefront_catalog_version', $newV, 86400 * 30);
+            Cache::put('dashboard_metrics_version', $newV, 86400 * 30);
         } catch (\Throwable $e) {
-            Cache::put('storefront_catalog_version', time(), 86400 * 30);
-            Cache::put('dashboard_metrics_version', time(), 86400 * 30);
+            // Silently continue
         }
 
         // Direct legacy keys fallback

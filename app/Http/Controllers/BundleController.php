@@ -3,7 +3,6 @@
 namespace App\Http\Controllers;
 
 use App\Models\Bundle;
-use App\Models\Category;
 use App\Models\Product;
 use App\Services\BundleService;
 use App\Services\ImageUploadService;

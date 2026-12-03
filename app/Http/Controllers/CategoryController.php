@@ -9,7 +9,6 @@ use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Log;
 use Illuminate\View\View;
 
@@ -54,7 +53,7 @@ class CategoryController extends Controller
 
         $categories = $query->paginate(12)->withQueryString();
 
-        $counts = Cache::remember('categories_counts', 60, function () {
+        $counts = Cache::remember('categories_counts', 600, function () {
             $row = Category::selectRaw("
                 COUNT(*) as total,
                 COUNT(CASE WHEN status = 'active' THEN 1 END) as active,

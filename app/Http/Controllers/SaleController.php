@@ -29,7 +29,7 @@ class SaleController extends Controller
         $user = Auth::user();
         $isCashier = $user->role === 'cashier';
 
-        $query = Sale::with(['user', 'customer', 'details.product'])->latest();
+        $query = Sale::with(['user', 'customer'])->latest();
 
         // Scope to cashier if role is strictly cashier
         if ($isCashier) {
@@ -103,9 +103,9 @@ class SaleController extends Controller
 
         // Filter metadata
         $cashiers = (!$isCashier) 
-            ? \Illuminate\Support\Facades\Cache::remember('active_cashiers_list', 120, fn() => User::whereIn('role', ['admin', 'manager', 'cashier'])->orderBy('name')->get())
+            ? \Illuminate\Support\Facades\Cache::remember('active_cashiers_list', 600, fn() => User::whereIn('role', ['admin', 'manager', 'cashier'])->select(['id', 'name', 'role'])->orderBy('name')->get())
             : collect([]);
-        $customers = \Illuminate\Support\Facades\Cache::remember('active_customers_dropdown', 120, fn() => Customer::where('status', 'active')->orderBy('name')->get());
+        $customers = \Illuminate\Support\Facades\Cache::remember('active_customers_dropdown', 600, fn() => Customer::where('status', 'active')->select(['id', 'name', 'phone'])->orderBy('name')->get());
 
         return view('sales.index', [
             'sales' => $sales,

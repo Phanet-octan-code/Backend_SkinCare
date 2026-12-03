@@ -17,21 +17,21 @@ return new class extends Migration
     public function up(): void
     {
         // 1. Critical index on product_promotion pivot (accelerates product -> promotions eager loading)
-        DB::statement('CREATE INDEX IF NOT EXISTS idx_product_promotion_product_id ON product_promotion (product_id);');
+        DB::unprepared('CREATE INDEX IF NOT EXISTS idx_product_promotion_product_id ON product_promotion (product_id);');
 
         // 2. High-frequency sorting & filtering indexes for active products
-        DB::statement('CREATE INDEX IF NOT EXISTS idx_products_status_created_at ON products (status, created_at);');
-        DB::statement('CREATE INDEX IF NOT EXISTS idx_products_status_sale_price ON products (status, sale_price);');
-        DB::statement('CREATE INDEX IF NOT EXISTS idx_products_status_id ON products (status, id);');
+        DB::unprepared('CREATE INDEX IF NOT EXISTS idx_products_status_created_at ON products (status, created_at);');
+        DB::unprepared('CREATE INDEX IF NOT EXISTS idx_products_status_sale_price ON products (status, sale_price);');
+        DB::unprepared('CREATE INDEX IF NOT EXISTS idx_products_status_id ON products (status, id);');
 
         // 3. Customer default address lookup acceleration
-        DB::statement('CREATE INDEX IF NOT EXISTS idx_cust_addr_cust_default ON customer_addresses (customer_id, is_default);');
+        DB::unprepared('CREATE INDEX IF NOT EXISTS idx_cust_addr_cust_default ON customer_addresses (customer_id, is_default);');
 
         // 4. Sales order source, status, and creation date index
-        DB::statement('CREATE INDEX IF NOT EXISTS idx_sales_source_status_created ON sales (order_source, status, created_at);');
+        DB::unprepared('CREATE INDEX IF NOT EXISTS idx_sales_source_status_created ON sales (order_source, status, created_at);');
 
         // 5. Active promotions date range evaluation acceleration
-        DB::statement('CREATE INDEX IF NOT EXISTS idx_promotions_status_dates ON promotions (status, start_date, end_date);');
+        DB::unprepared('CREATE INDEX IF NOT EXISTS idx_promotions_status_dates ON promotions (status, start_date, end_date);');
     }
 
     /**
@@ -39,12 +39,12 @@ return new class extends Migration
      */
     public function down(): void
     {
-        DB::statement('DROP INDEX IF EXISTS idx_product_promotion_product_id;');
-        DB::statement('DROP INDEX IF EXISTS idx_products_status_created_at;');
-        DB::statement('DROP INDEX IF EXISTS idx_products_status_sale_price;');
-        DB::statement('DROP INDEX IF EXISTS idx_products_status_id;');
-        DB::statement('DROP INDEX IF EXISTS idx_cust_addr_cust_default;');
-        DB::statement('DROP INDEX IF EXISTS idx_sales_source_status_created;');
-        DB::statement('DROP INDEX IF EXISTS idx_promotions_status_dates;');
+        DB::unprepared('DROP INDEX IF EXISTS idx_product_promotion_product_id;');
+        DB::unprepared('DROP INDEX IF EXISTS idx_products_status_created_at;');
+        DB::unprepared('DROP INDEX IF EXISTS idx_products_status_sale_price;');
+        DB::unprepared('DROP INDEX IF EXISTS idx_products_status_id;');
+        DB::unprepared('DROP INDEX IF EXISTS idx_cust_addr_cust_default;');
+        DB::unprepared('DROP INDEX IF EXISTS idx_sales_source_status_created;');
+        DB::unprepared('DROP INDEX IF EXISTS idx_promotions_status_dates;');
     }
 };

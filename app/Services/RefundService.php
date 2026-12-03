@@ -3,7 +3,6 @@
 namespace App\Services;
 
 use App\Models\Sale;
-use App\Models\SaleDetail;
 use App\Models\StockTransaction;
 use App\Models\User;
 use Illuminate\Support\Facades\DB;

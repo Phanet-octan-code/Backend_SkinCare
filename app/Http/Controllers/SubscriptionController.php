@@ -32,12 +32,21 @@ class SubscriptionController extends Controller
 
         $subscriptions = $query->paginate(15)->withQueryString();
 
-        $counts = [
-            'all' => Subscription::count(),
-            'active' => Subscription::where('status', Subscription::STATUS_ACTIVE)->count(),
-            'paused' => Subscription::where('status', Subscription::STATUS_PAUSED)->count(),
-            'cancelled' => Subscription::where('status', Subscription::STATUS_CANCELLED)->count(),
-        ];
+        $counts = \Illuminate\Support\Facades\Cache::remember('subscription_summary_counts', 120, function () {
+            $row = Subscription::selectRaw("
+                COUNT(*) as all_count,
+                COUNT(CASE WHEN status = '" . Subscription::STATUS_ACTIVE . "' THEN 1 END) as active_count,
+                COUNT(CASE WHEN status = '" . Subscription::STATUS_PAUSED . "' THEN 1 END) as paused_count,
+                COUNT(CASE WHEN status = '" . Subscription::STATUS_CANCELLED . "' THEN 1 END) as cancelled_count
+            ")->first();
+
+            return [
+                'all' => (int) ($row->all_count ?? 0),
+                'active' => (int) ($row->active_count ?? 0),
+                'paused' => (int) ($row->paused_count ?? 0),
+                'cancelled' => (int) ($row->cancelled_count ?? 0),
+            ];
+        });
 
         return view('subscriptions.index', compact('subscriptions', 'counts'));
     }
@@ -51,12 +60,14 @@ class SubscriptionController extends Controller
     public function pause(Subscription $subscription): RedirectResponse
     {
         $this->subscriptionService->pause($subscription);
+        \Illuminate\Support\Facades\Cache::forget('subscription_summary_counts');
         return back()->with('success', "Subscription #{$subscription->id} has been paused.");
     }
 
     public function resume(Subscription $subscription): RedirectResponse
     {
         $this->subscriptionService->resume($subscription);
+        \Illuminate\Support\Facades\Cache::forget('subscription_summary_counts');
         return back()->with('success', "Subscription #{$subscription->id} has been resumed.");
     }
 
@@ -64,6 +75,7 @@ class SubscriptionController extends Controller
     {
         $reason = $request->input('reason', 'Cancelled by administrator');
         $this->subscriptionService->cancel($subscription, $reason);
+        \Illuminate\Support\Facades\Cache::forget('subscription_summary_counts');
         return back()->with('success', "Subscription #{$subscription->id} has been cancelled.");
     }
 

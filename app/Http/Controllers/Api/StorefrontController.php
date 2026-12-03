@@ -30,7 +30,7 @@ class StorefrontController extends Controller
     {
         $key = StorefrontCache::key('storefront_bootstrap');
 
-        $data = Cache::remember($key, 600, function () {
+        $data = Cache::remember($key, 86400, function () {
             $today = Carbon::today()->toDateString();
             $settings = Setting::getAll();
 
@@ -105,19 +105,68 @@ class StorefrontController extends Controller
                 ];
             });
 
+            // Pre-computed Bestsellers & New Arrivals for instant 1-roundtrip homepage hydration
+            $bestsellersQuery = Product::active()
+                ->with([
+                    'category',
+                    'promotions' => fn ($q) => $q->where('status', 'active')
+                        ->whereDate('start_date', '<=', $today)
+                        ->whereDate('end_date', '>=', $today),
+                ])
+                ->withCount(['reviews as reviews_count' => fn ($q) => $q->where('status', 'approved')])
+                ->withAvg(['reviews as average_rating' => fn ($q) => $q->where('status', 'approved')], 'rating')
+                ->where('qty', '>', 0)
+                ->orderBy('qty', 'desc')
+                ->take(12)
+                ->get();
+            $bestsellersData = ProductResource::collection($bestsellersQuery)->resolve();
+
+            $newArrivalsQuery = Product::active()
+                ->with([
+                    'category',
+                    'promotions' => fn ($q) => $q->where('status', 'active')
+                        ->whereDate('start_date', '<=', $today)
+                        ->whereDate('end_date', '>=', $today),
+                ])
+                ->withCount(['reviews as reviews_count' => fn ($q) => $q->where('status', 'approved')])
+                ->withAvg(['reviews as average_rating' => fn ($q) => $q->where('status', 'approved')], 'rating')
+                ->where('qty', '>', 0)
+                ->orderBy('id', 'desc')
+                ->take(12)
+                ->get();
+            $newArrivalsData = ProductResource::collection($newArrivalsQuery)->resolve();
+
+            // Warm up specific limit cache keys so subsequent requests return in < 5ms
+            foreach ([4, 8, 10, 12] as $lim) {
+                Cache::put(StorefrontCache::key("storefront_bestsellers_{$lim}"), array_slice($bestsellersData, 0, $lim), 86400);
+                Cache::put(StorefrontCache::key("storefront_new_arrivals_{$lim}"), array_slice($newArrivalsData, 0, $lim), 86400);
+            }
+            Cache::put(StorefrontCache::key('storefront_featured'), array_slice($bestsellersData, 0, 8), 86400);
+            Cache::put(StorefrontCache::key('storefront_products', ['per_page' => 12]), [
+                'data' => array_slice($newArrivalsData, 0, 12),
+                'pagination' => [
+                    'current_page' => 1,
+                    'last_page' => 1,
+                    'per_page' => 12,
+                    'total' => count($newArrivalsData),
+                ],
+            ], 86400);
+
             return [
                 'settings' => $settingsData,
                 'categories' => $categoriesData,
                 'promotions' => $promotionsData,
                 'flash_sales' => $flashSales,
                 'shipping_zones' => $shippingZones,
+                'bestsellers' => $bestsellersData,
+                'new_arrivals' => $newArrivalsData,
             ];
         });
 
         return response()->json([
             'success' => true,
             'data' => $data,
-        ])->header('Cache-Control', 'public, max-age=120, stale-while-revalidate=300');
+        ])->header('Cache-Control', 'public, max-age=300, stale-while-revalidate=600');
     }
 
     /**
@@ -463,7 +512,7 @@ class StorefrontController extends Controller
         $key = StorefrontCache::key("storefront_bestsellers_{$limit}");
 
         try {
-            $data = Cache::remember($key, 300, function () use ($limit) {
+            $data = Cache::remember($key, 86400, function () use ($limit) {
                 $today = Carbon::today()->toDateString();
 
                 $items = Product::active()
@@ -504,7 +553,7 @@ class StorefrontController extends Controller
         $key = StorefrontCache::key("storefront_new_arrivals_{$limit}");
 
         try {
-            $data = Cache::remember($key, 300, function () use ($limit) {
+            $data = Cache::remember($key, 86400, function () use ($limit) {
                 $today = Carbon::today()->toDateString();
 
                 $items = Product::active()

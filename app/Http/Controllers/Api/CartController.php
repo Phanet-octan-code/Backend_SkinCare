@@ -22,8 +22,8 @@ class CartController extends Controller
     {
         $validated = $request->validate([
             'items' => 'required|array',
-            'items.*.product_id' => 'nullable|integer|exists:products,id',
-            'items.*.bundle_id' => 'nullable|integer|exists:bundles,id',
+            'items.*.product_id' => 'nullable|integer|min:1',
+            'items.*.bundle_id' => 'nullable|integer|min:1',
             'items.*.qty' => 'required|integer|min:1',
             'coupon_code' => 'nullable|string|max:50',
             'redeem_points' => 'nullable|integer|min:0',

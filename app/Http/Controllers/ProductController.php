@@ -114,15 +114,15 @@ class ProductController extends Controller
         $products = $query->paginate(15)->withQueryString();
 
         // Cached lookup data to minimize remote latency
-        $categories = Cache::remember('active_categories_list', 120, function () {
+        $categories = Cache::remember('active_categories_list', 600, function () {
             return Category::where('status', 'active')->orderBy('name')->get();
         });
 
-        $suppliers = Cache::remember('active_suppliers_list', 120, function () {
+        $suppliers = Cache::remember('active_suppliers_list', 600, function () {
             return Supplier::where('status', 'active')->orderBy('name')->get();
         });
 
-        $storewidePromotions = Cache::remember('storewide_promotions_' . $today, 120, function () use ($today) {
+        $storewidePromotions = Cache::remember('storewide_promotions_' . $today, 600, function () use ($today) {
             return Promotion::where('status', 'active')
                 ->whereDate('start_date', '<=', $today)
                 ->whereDate('end_date', '>=', $today)
@@ -131,7 +131,7 @@ class ProductController extends Controller
         });
 
         // Combined single-query counts
-        $counts = Cache::remember('products_catalog_counts', 60, function () {
+        $counts = Cache::remember('products_catalog_counts', 600, function () {
             $row = Product::selectRaw("
                 COUNT(*) as total,
                 COUNT(CASE WHEN status = 'active' THEN 1 END) as active_count,

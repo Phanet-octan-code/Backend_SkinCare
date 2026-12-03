@@ -50,7 +50,7 @@ class PromotionController extends Controller
         $promotions = $query->latest()->paginate(12)->withQueryString();
 
         // Calculate count metrics in one single SQL query and cache
-        $counts = Cache::remember('promotions_counts_' . $today, 60, function () use ($today) {
+        $counts = Cache::remember('promotions_counts_' . $today, 600, function () use ($today) {
             $row = Promotion::selectRaw("
                 COUNT(*) as all_count,
                 COUNT(CASE WHEN status = 'active' AND start_date <= '{$today}' AND end_date >= '{$today}' THEN 1 END) as active_count,
@@ -68,7 +68,7 @@ class PromotionController extends Controller
             ];
         });
 
-        $products = Cache::remember('active_products_compact', 60, function () {
+        $products = Cache::remember('active_products_compact', 600, function () {
             return Product::where('status', 'active')->select(['id', 'name', 'barcode'])->orderBy('name')->get();
         });
 

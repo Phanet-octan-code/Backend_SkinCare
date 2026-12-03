@@ -44,6 +44,11 @@ Route::middleware(['auth', 'active'])->group(function () {
     });
 
     Route::get('/dashboard', [DashboardController::class, 'index'])->name('dashboard');
+    Route::get('/dashboard/stats', [DashboardController::class, 'statsApi'])->name('dashboard.stats.api');
+    Route::get('/dashboard/charts', [DashboardController::class, 'chartsApi'])->name('dashboard.charts.api');
+    Route::get('/dashboard/recent-sales', [DashboardController::class, 'recentSalesApi'])->name('dashboard.recent-sales.api');
+    Route::get('/dashboard/bestsellers', [DashboardController::class, 'bestSellersApi'])->name('dashboard.bestsellers.api');
+    Route::get('/dashboard/inventory-alerts', [DashboardController::class, 'inventoryAlertsApi'])->name('dashboard.inventory-alerts.api');
 
     // Profile & Password Management
     Route::get('/profile', [ProfileController::class, 'edit'])->name('profile.edit');

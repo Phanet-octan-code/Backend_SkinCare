@@ -17,6 +17,9 @@ class Customer extends Authenticatable
         'name',
         'phone',
         'email',
+        'google_id',
+        'auth_provider',
+        'email_verified_at',
         'avatar',
         'password',
         'address',
@@ -32,13 +35,27 @@ class Customer extends Authenticatable
     protected $hidden = [
         'password',
         'remember_token',
+        'google_id',
     ];
 
     protected function casts(): array
     {
         return [
             'password' => 'hashed',
+            'email_verified_at' => 'datetime',
         ];
+    }
+
+    /**
+     * Generate a unique Bronze-tier membership number for new customers.
+     */
+    public static function generateUniqueMembershipNumber(): string
+    {
+        do {
+            $membershipNumber = 'MEM-BRZ-' . random_int(1000, 9999);
+        } while (static::where('membership_number', $membershipNumber)->exists());
+
+        return $membershipNumber;
     }
 
     protected static function booted(): void

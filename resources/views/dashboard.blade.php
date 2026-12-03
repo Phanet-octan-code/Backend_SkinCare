@@ -125,24 +125,29 @@
 
     <div class="d-flex flex-wrap align-items-center gap-2">
         <!-- Date-Range Selector Controls -->
-        <div class="d-flex align-items-center gap-1 bg-white p-1 rounded-pill border overflow-x-auto" style="box-shadow: 0 1px 2px rgba(0,0,0,0.03); max-width: 100%; white-space: nowrap; scrollbar-width: none; -webkit-overflow-scrolling: touch;">
+        <div id="periodPillsContainer" class="d-flex align-items-center gap-1 bg-white p-1 rounded-pill border overflow-x-auto" style="box-shadow: 0 1px 2px rgba(0,0,0,0.03); max-width: 100%; white-space: nowrap; scrollbar-width: none; -webkit-overflow-scrolling: touch;">
             <a href="{{ route('dashboard', ['period' => 'today']) }}" 
+               data-period="today"
                class="period-pill {{ $period === 'today' ? 'active' : '' }}">
                 {{ __('messages.today') }}
             </a>
             <a href="{{ route('dashboard', ['period' => 'yesterday']) }}" 
+               data-period="yesterday"
                class="period-pill {{ $period === 'yesterday' ? 'active' : '' }}">
                 {{ __('messages.yesterday') }}
             </a>
             <a href="{{ route('dashboard', ['period' => '7days']) }}" 
+               data-period="7days"
                class="period-pill {{ $period === '7days' ? 'active' : '' }}">
                 {{ __('messages.last_7d') }}
             </a>
             <a href="{{ route('dashboard', ['period' => 'this_month']) }}" 
+               data-period="this_month"
                class="period-pill {{ $period === 'this_month' ? 'active' : '' }}">
                 {{ __('messages.this_month') }}
             </a>
             <a href="{{ route('dashboard', ['period' => 'last_month']) }}" 
+               data-period="last_month"
                class="period-pill {{ $period === 'last_month' ? 'active' : '' }}">
                 {{ __('messages.last_month') }}
             </a>
@@ -167,18 +172,18 @@
 <div class="alert alert-light border d-flex align-items-center justify-content-between py-2 px-3 mb-4 small" style="border-radius: var(--radius-md);">
     <div class="d-flex align-items-center gap-2">
         <i class="bi bi-calendar-range text-primary fs-6"></i>
-        <span>{{ __('messages.active_date_range') }}: <strong>{{ $periodLabel }}</strong></span>
+        <span>{{ __('messages.active_date_range') }}: <strong id="activePeriodLabel">{{ $periodLabel }}</strong></span>
     </div>
-    <a href="{{ route('dashboard', ['period' => '7days']) }}" class="text-decoration-none text-muted small">
+    <a href="{{ route('dashboard', ['period' => '7days']) }}" data-period="7days" class="text-decoration-none text-muted small period-reset-link">
         <i class="bi bi-x-circle me-1"></i>{{ __('messages.reset_to_default') }}
     </a>
 </div>
 @endif
 
 <!-- KPI Cards Row (6 Metric Cards) -->
-<div class="row g-3 mb-4 kpi-row">
+<div id="kpiCardsRow" class="row g-3 mb-4 kpi-row">
     <!-- 1. Today's Sales -->
-    <div class="col-12 col-sm-6 col-xl-2">
+    <div id="col-kpi-today-sales" class="col-12 col-sm-6 col-xl-2">
         <x-kpi-card 
             :title="$isCashier ? __('messages.today_sales') : __('messages.today_sales')" 
             :value="'$' . number_format($todaySalesTotal, 2)" 
@@ -190,7 +195,7 @@
     </div>
 
     <!-- 2. Monthly Revenue -->
-    <div class="col-12 col-sm-6 col-xl-2">
+    <div id="col-kpi-monthly-revenue" class="col-12 col-sm-6 col-xl-2">
         <x-kpi-card 
             :title="$isCashier ? __('messages.monthly_revenue') : __('messages.monthly_revenue')" 
             :value="'$' . number_format($monthlyRevenue, 2)" 
@@ -202,7 +207,7 @@
     </div>
 
     <!-- 3. Total Products -->
-    <div class="col-12 col-sm-6 col-xl-2">
+    <div id="col-kpi-total-products" class="col-12 col-sm-6 col-xl-2">
         <x-kpi-card 
             :title="__('messages.total_products')" 
             :value="number_format($totalProducts)" 
@@ -212,7 +217,7 @@
     </div>
 
     <!-- 4. Low Stock Items -->
-    <div class="col-12 col-sm-6 col-xl-2">
+    <div id="col-kpi-low-stock" class="col-12 col-sm-6 col-xl-2">
         <x-kpi-card 
             :title="__('messages.low_stock_items')" 
             :value="number_format($lowStockCount)" 
@@ -222,7 +227,7 @@
     </div>
 
     <!-- 5. Total Customers -->
-    <div class="col-12 col-sm-6 col-xl-2">
+    <div id="col-kpi-total-customers" class="col-12 col-sm-6 col-xl-2">
         <x-kpi-card 
             :title="__('messages.total_customers')" 
             :value="number_format($totalCustomers)" 
@@ -232,7 +237,7 @@
     </div>
 
     <!-- 6. Total Transactions -->
-    <div class="col-12 col-sm-6 col-xl-2">
+    <div id="col-kpi-total-transactions" class="col-12 col-sm-6 col-xl-2">
         <x-kpi-card 
             :title="__('messages.total_transactions')" 
             :value="number_format($periodTransactionsCount)" 
@@ -252,7 +257,7 @@
                 <div>
                     <div class="d-flex align-items-center gap-2">
                         <h5 class="fw-bold mb-0 fs-6 text-dark">Sales Revenue Overview</h5>
-                        <span class="badge bg-light text-muted border" style="font-size: 0.72rem;">{{ $periodLabel }}</span>
+                        <span id="chartPeriodBadge" class="badge bg-light text-muted border" style="font-size: 0.72rem;">{{ $periodLabel }}</span>
                     </div>
                     <small class="text-muted" style="font-size: 0.76rem;">Completed sales revenue performance over time</small>
                 </div>
@@ -941,6 +946,93 @@
         salesOverviewChart.data.labels = chartSeriesData[type].labels;
         salesOverviewChart.data.datasets[0].data = chartSeriesData[type].data;
         salesOverviewChart.update();
+    }
+
+    // ── Progressive Period Switching (Instant AJAX Without Full Page Reloads) ──
+    const periodPillsContainer = document.getElementById('periodPillsContainer');
+    if (periodPillsContainer) {
+        periodPillsContainer.addEventListener('click', function(e) {
+            const link = e.target.closest('a[data-period]');
+            if (!link) return;
+            e.preventDefault();
+
+            const period = link.getAttribute('data-period');
+            if (!period) return;
+
+            // Highlight active pill immediately
+            document.querySelectorAll('#periodPillsContainer .period-pill').forEach(el => el.classList.remove('active'));
+            link.classList.add('active');
+
+            // Update URL without full page reload
+            if (window.history && window.history.pushState) {
+                window.history.pushState({ period }, '', link.href);
+            }
+
+            // Subtle loading effect on KPIs & charts
+            const kpiRow = document.getElementById('kpiCardsRow');
+            if (kpiRow) kpiRow.style.opacity = '0.6';
+
+            // Progressive parallel fetch
+            Promise.all([
+                fetch(`/dashboard/stats?period=${encodeURIComponent(period)}`, {
+                    headers: { 'Accept': 'application/json', 'X-Requested-With': 'XMLHttpRequest' }
+                }).then(res => res.json()).catch(() => null),
+                fetch(`/dashboard/charts?period=${encodeURIComponent(period)}`, {
+                    headers: { 'Accept': 'application/json', 'X-Requested-With': 'XMLHttpRequest' }
+                }).then(res => res.json()).catch(() => null)
+            ]).then(([statsRes, chartsRes]) => {
+                if (kpiRow) kpiRow.style.opacity = '1';
+
+                // 1. Update KPI numbers & trends
+                if (statsRes && statsRes.success && statsRes.data) {
+                    const d = statsRes.data;
+                    const formatUSD = num => '$' + Number(num || 0).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+                    const formatInt = num => Number(num || 0).toLocaleString();
+
+                    const todayH3 = document.querySelector('#col-kpi-today-sales h3');
+                    if (todayH3) todayH3.textContent = formatUSD(d.todaySalesTotal);
+
+                    const monthH3 = document.querySelector('#col-kpi-monthly-revenue h3');
+                    if (monthH3) monthH3.textContent = formatUSD(d.monthlyRevenue);
+
+                    const prodH3 = document.querySelector('#col-kpi-total-products h3');
+                    if (prodH3) prodH3.textContent = formatInt(d.totalProducts);
+
+                    const stockH3 = document.querySelector('#col-kpi-low-stock h3');
+                    if (stockH3) stockH3.textContent = formatInt(d.lowStockCount);
+
+                    const custH3 = document.querySelector('#col-kpi-total-customers h3');
+                    if (custH3) custH3.textContent = formatInt(d.totalCustomers);
+
+                    const txH3 = document.querySelector('#col-kpi-total-transactions h3');
+                    if (txH3) txH3.textContent = formatInt(d.periodTransactionsCount);
+
+                    const badge = document.getElementById('chartPeriodBadge');
+                    if (badge && statsRes.period_label) badge.textContent = statsRes.period_label;
+                }
+
+                // 2. Update Charts
+                if (chartsRes && chartsRes.success && chartsRes.data) {
+                    const cd = chartsRes.data;
+                    if (cd.chartData) {
+                        chartSeriesData = cd.chartData;
+                        const activeBtn = document.querySelector('.chart-toggle-btn.active');
+                        const currentTf = activeBtn ? (activeBtn.id.includes('Weekly') ? 'weekly' : (activeBtn.id.includes('Monthly') ? 'monthly' : 'daily')) : 'daily';
+                        setChartTimeframe(currentTf);
+                    }
+
+                    if (cd.paymentMap && paymentMethodChart) {
+                        const pCash = cd.paymentMap.cash?.total || 0;
+                        const pCard = cd.paymentMap.card?.total || 0;
+                        const pQr = cd.paymentMap.qr?.total || 0;
+                        paymentMethodChart.data.datasets[0].data = [pCash, pCard, pQr];
+                        paymentMethodChart.update();
+                    }
+                }
+            }).catch(() => {
+                if (kpiRow) kpiRow.style.opacity = '1';
+            });
+        });
     }
 </script>
 @endpush

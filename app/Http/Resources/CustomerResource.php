@@ -14,6 +14,8 @@ class CustomerResource extends JsonResource
             'name' => $this->name,
             'email' => $this->email,
             'avatar' => $this->avatar ? (str_starts_with($this->avatar, 'http') || str_starts_with($this->avatar, 'data:') ? $this->avatar : asset('storage/' . $this->avatar)) : null,
+            'auth_provider' => $this->auth_provider ?? 'email',
+            'has_password' => !empty($this->password),
             'phone' => $this->phone,
             'address' => $this->address,
             'membership_number' => $this->membership_number,

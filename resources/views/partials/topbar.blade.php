@@ -1,8 +1,9 @@
 @php
-    $topbarAlerts = \Illuminate\Support\Facades\Cache::remember('topbar_low_stock_alerts', 60, function () {
+    $topbarAlerts = \Illuminate\Support\Facades\Cache::remember('topbar_low_stock_alerts', 600, function () {
+        $lowStockQuery = \App\Models\Product::lowStock();
         return [
-            'products' => \App\Models\Product::lowStock()->select(['id', 'name', 'barcode', 'qty'])->take(5)->get(),
-            'count' => \App\Models\Product::lowStock()->count(),
+            'products' => (clone $lowStockQuery)->select(['id', 'name', 'barcode', 'qty'])->take(5)->get(),
+            'count' => (clone $lowStockQuery)->count(),
         ];
     });
     $lowStockProducts = $topbarAlerts['products'];

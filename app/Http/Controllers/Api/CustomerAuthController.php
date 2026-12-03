@@ -31,15 +31,12 @@ class CustomerAuthController extends Controller
             'password.confirmed' => 'The password confirmation does not match.',
         ]);
 
-        // Generate unique loyalty membership number
-        $membershipNumber = 'MEM-BRZ-' . rand(1000, 9999);
-        while (Customer::where('membership_number', $membershipNumber)->exists()) {
-            $membershipNumber = 'MEM-BRZ-' . rand(1000, 9999);
-        }
+        $membershipNumber = Customer::generateUniqueMembershipNumber();
 
         $customer = Customer::create([
             'name' => trim($validated['name']),
             'email' => strtolower(trim($validated['email'])),
+            'auth_provider' => 'email',
             'phone' => trim($validated['phone'] ?? null),
             'password' => Hash::make($validated['password']),
             'address' => trim($validated['address'] ?? null),
@@ -218,6 +215,14 @@ class CustomerAuthController extends Controller
     public function profile(Request $request): JsonResponse
     {
         $customer = $request->user();
+
+        if (!$customer instanceof Customer || $customer->status !== 'active') {
+            return response()->json([
+                'success' => false,
+                'message' => 'Your account is deactivated or unauthorized.',
+            ], 403);
+        }
+
         $customer->loadMissing('addresses');
 
         return response()->json([
@@ -233,18 +238,20 @@ class CustomerAuthController extends Controller
     {
         $customer = $request->user();
 
+        $hasExistingPassword = !empty($customer->password);
+
         $validated = $request->validate([
             'name' => 'required|string|max:255',
             'phone' => 'nullable|string|max:30',
             'email' => ['required', 'email', 'max:255', Rule::unique('customers')->ignore($customer->id)],
             'address' => 'nullable|string|max:500',
             'avatar' => 'nullable|string',
-            'current_password' => 'nullable|string|required_with:new_password',
+            'current_password' => $hasExistingPassword ? 'nullable|string|required_with:new_password' : 'nullable|string',
             'new_password' => 'nullable|string|min:6|confirmed',
         ]);
 
         if (!empty($validated['new_password'])) {
-            if (!$customer->password || !Hash::check($validated['current_password'], $customer->password)) {
+            if ($hasExistingPassword && !Hash::check($validated['current_password'], $customer->password)) {
                 throw ValidationException::withMessages([
                     'current_password' => ['The current password entered is incorrect.'],
                 ]);
@@ -280,15 +287,16 @@ class CustomerAuthController extends Controller
     public function updatePassword(Request $request): JsonResponse
     {
         $customer = $request->user();
+        $hasExistingPassword = !empty($customer->password);
 
         $validated = $request->validate([
-            'current_password' => 'required|string',
+            'current_password' => $hasExistingPassword ? 'required|string' : 'nullable|string',
             'password' => 'required|string|min:6|confirmed',
         ], [
             'password.confirmed' => 'The password confirmation does not match.',
         ]);
 
-        if (!$customer->password || !Hash::check($validated['current_password'], $customer->password)) {
+        if ($hasExistingPassword && !Hash::check($validated['current_password'], $customer->password)) {
             throw ValidationException::withMessages([
                 'current_password' => ['The current password entered is incorrect.'],
             ]);
