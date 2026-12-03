@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Api;
 use App\Http\Controllers\Controller;
 use App\Http\Resources\CustomerResource;
 use App\Models\Customer;
+use GuzzleHttp\Client as HttpClient;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -12,6 +13,7 @@ use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Laravel\Socialite\Facades\Socialite;
+use Laravel\Socialite\Two\AbstractProvider;
 use Laravel\Socialite\Two\InvalidStateException;
 use Throwable;
 
@@ -89,7 +91,16 @@ class GoogleAuthController extends Controller
 
         // 4. Verify CSRF OAuth state and fetch authenticated Google user server-side
         try {
-            $googleUser = Socialite::driver('google')
+            $driver = Socialite::driver('google');
+            if ($driver instanceof AbstractProvider) {
+                $curlOpts = defined('CURL_IPRESOLVE_V4') ? [\CURLOPT_IPRESOLVE => \CURL_IPRESOLVE_V4] : [];
+                $driver->setHttpClient(new HttpClient([
+                    'connect_timeout' => 5,
+                    'timeout' => 10,
+                    'curl' => $curlOpts,
+                ]));
+            }
+            $googleUser = $driver
                 ->redirectUrl($this->resolveEffectiveRedirectUri($request))
                 ->user();
         } catch (InvalidStateException $e) {
@@ -127,11 +138,10 @@ class GoogleAuthController extends Controller
         $googleAvatar = $this->sanitizeAvatarUrl($googleUser->getAvatar());
 
         $outcome = DB::transaction(function () use ($googleId, $email, $googleName, $googleAvatar) {
-            $customer = Customer::where('google_id', $googleId)->first();
-
-            if (!$customer) {
-                $customer = Customer::whereRaw('LOWER(email) = ?', [$email])->first();
-            }
+            $customer = Customer::where('google_id', $googleId)
+                ->orWhereRaw('LOWER(email) = ?', [$email])
+                ->orderByRaw('CASE WHEN google_id = ? THEN 0 ELSE 1 END', [$googleId])
+                ->first();
 
             if ($customer) {
                 // Prevent linking a different Google account to an already-linked customer email
@@ -343,7 +353,18 @@ class GoogleAuthController extends Controller
      */
     private function resolveFrontendBaseUrl(?string $candidate, bool $allowCandidatePath = false): string
     {
-        $configuredFrontendUrl = rtrim((string) config('services.google.frontend_url', 'http://localhost:5173/Frontend_SkinCare_Ecommerce'), '/');
+        $configuredFrontendUrl = trim((string) config('services.google.frontend_url', 'http://localhost:5173/Frontend_SkinCare_Ecommerce'));
+        $configuredFrontendUrl = preg_replace('/^ttps:\/\//i', 'https://', $configuredFrontendUrl) ?? $configuredFrontendUrl;
+        $configuredFrontendUrl = preg_replace('/^ttp:\/\//i', 'http://', $configuredFrontendUrl) ?? $configuredFrontendUrl;
+        $configuredFrontendUrl = rtrim($configuredFrontendUrl, '/');
+
+        if (app()->environment('production')) {
+            $host = strtolower((string) parse_url($configuredFrontendUrl, PHP_URL_HOST));
+            if ($configuredFrontendUrl === '' || in_array($host, ['', 'localhost', '127.0.0.1'], true)) {
+                $configuredFrontendUrl = 'https://phanet-octan-code.github.io/Frontend_SkinCare_Ecommerce';
+            }
+        }
+
         $configuredParts = parse_url($configuredFrontendUrl);
         $configuredOrigin = ($configuredParts['scheme'] ?? 'http') . '://' . ($configuredParts['host'] ?? 'localhost')
             . (isset($configuredParts['port']) ? ':' . $configuredParts['port'] : '');
