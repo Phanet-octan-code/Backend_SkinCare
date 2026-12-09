@@ -52,4 +52,28 @@ services:
         sync: false
       - key: GOOGLE_CLIENT_SECRET
         sync: false
+      - key: BAKONG_ENV
+        value: production
+      - key: BAKONG_API_URL
+        value: https://api-bakong.nbc.gov.kh
+      - key: BAKONG_MERCHANT_TYPE
+        value: individual
+      - key: BAKONG_ACCOUNT_ID
+        value: abaakhppxxx@abaa
+      - key: BAKONG_MERCHANT_NAME
+        value: "PHANET THAI"
+      - key: BAKONG_MERCHANT_CITY
+        value: "Phnom Penh"
+      - key: BAKONG_ACQUIRING_BANK
+        value: "ABA Bank"
+      - key: BAKONG_ACCOUNT_INFO_USD
+        value: "008270003"
+      - key: BAKONG_ACCOUNT_INFO_KHR
+        value: "008270004"
+      - key: BAKONG_ABA_P2P_TAG
+        value: "40600006abaP2P01121C581E642939020900827000403090082700030404Dual"
+      - key: BAKONG_QR_EXPIRY_MINUTES
+        value: "5"
+      - key: BAKONG_API_TOKEN
+        sync: false
 

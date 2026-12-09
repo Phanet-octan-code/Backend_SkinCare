@@ -11,6 +11,7 @@ use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
 use Laravel\Socialite\Facades\Socialite;
 use Laravel\Socialite\Two\AbstractProvider;
@@ -137,14 +138,167 @@ class GoogleAuthController extends Controller
         $googleName = mb_substr($googleName, 0, 255) ?: 'Google Customer';
         $googleAvatar = $this->sanitizeAvatarUrl($googleUser->getAvatar());
 
-        $outcome = DB::transaction(function () use ($googleId, $email, $googleName, $googleAvatar) {
+        $outcome = $this->upsertCustomerFromGoogleProfile($googleId, $email, $googleName, $googleAvatar);
+
+        if (isset($outcome['error'])) {
+            return $this->redirectWithError($frontendBaseUrl, $outcome['error']);
+        }
+
+        /** @var Customer $customer */
+        $customer = $outcome['customer'];
+
+        // 7. Issue a short-lived, single-use opaque exchange code instead of putting tokens in the URL
+        $exchangeCode = bin2hex(random_bytes(32));
+        Cache::put(
+            self::EXCHANGE_CACHE_PREFIX . $exchangeCode,
+            [
+                'customer_id' => $customer->id,
+                'redirect_to' => $redirectTo,
+                'is_new' => !empty($outcome['is_new']),
+            ],
+            now()->addSeconds(self::EXCHANGE_TTL_SECONDS)
+        );
+
+        return redirect()->away($frontendBaseUrl . '/auth/google/callback?code=' . urlencode($exchangeCode));
+    }
+
+    /**
+     * Return public Google Client ID configuration for Google One Tap on the storefront.
+     * Never exposes client_secret.
+     *
+     * GET /api/auth/google/config
+     */
+    public function config(): JsonResponse
+    {
+        $clientId = trim((string) config('services.google.client_id'));
+        $placeholders = ['', 'your_google_client_id'];
+        $configured = $clientId !== '' && !in_array($clientId, $placeholders, true);
+
+        return response()->json([
+            'configured' => $configured,
+            'client_id' => $configured ? $clientId : null,
+        ]);
+    }
+
+    /**
+     * Verify a Google Identity Services (One Tap) JWT ID token server-side and issue a Sanctum session.
+     *
+     * POST /api/auth/google/one-tap
+     */
+    public function oneTap(Request $request): JsonResponse
+    {
+        $validated = $request->validate([
+            'credential' => ['required', 'string', 'max:4096'],
+        ]);
+
+        $clientId = trim((string) config('services.google.client_id'));
+        if ($clientId === '' || $clientId === 'your_google_client_id') {
+            return response()->json([
+                'success' => false,
+                'message' => 'Google One Tap sign-in is not configured on the server.',
+            ], 503);
+        }
+
+        try {
+            $tokenInfoResponse = Http::timeout(8)
+                ->withOptions([
+                    'curl' => defined('CURL_IPRESOLVE_V4') ? [\CURLOPT_IPRESOLVE => \CURL_IPRESOLVE_V4] : [],
+                ])
+                ->get('https://oauth2.googleapis.com/tokeninfo', [
+                    'id_token' => trim($validated['credential']),
+                ]);
+        } catch (Throwable $e) {
+            Log::warning('Google One Tap verification network failure.', [
+                'exception' => get_class($e),
+                'message' => $e->getMessage(),
+            ]);
+
+            return response()->json([
+                'success' => false,
+                'message' => 'Could not verify Google credentials right now. Please try again.',
+            ], 503);
+        }
+
+        if (!$tokenInfoResponse->successful() || !is_array($tokenInfoResponse->json())) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Invalid or expired Google sign-in token.',
+            ], 401);
+        }
+
+        $claims = $tokenInfoResponse->json();
+        $audience = trim((string) ($claims['aud'] ?? ''));
+        $issuer = strtolower(trim((string) ($claims['iss'] ?? '')));
+        $expiresAt = isset($claims['exp']) && is_numeric($claims['exp']) ? (int) $claims['exp'] : 0;
+        $emailVerifiedRaw = $claims['email_verified'] ?? null;
+        $isEmailVerified = $emailVerifiedRaw === true || $emailVerifiedRaw === 1 || $emailVerifiedRaw === 'true' || $emailVerifiedRaw === '1';
+
+        $googleId = trim((string) ($claims['sub'] ?? ''));
+        $email = strtolower(trim((string) ($claims['email'] ?? '')));
+
+        if (
+            $audience === '' || !hash_equals($clientId, $audience)
+            || !in_array($issuer, ['accounts.google.com', 'https://accounts.google.com'], true)
+            || $expiresAt <= time()
+            || $googleId === ''
+            || !filter_var($email, FILTER_VALIDATE_EMAIL)
+        ) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Invalid or expired Google identity token.',
+            ], 401);
+        }
+
+        if (!$isEmailVerified) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Your Google email address must be verified before signing in.',
+            ], 403);
+        }
+
+        $googleName = trim((string) ($claims['name'] ?? $claims['given_name'] ?? 'Google Customer'));
+        $googleName = mb_substr($googleName, 0, 255) ?: 'Google Customer';
+        $googleAvatar = $this->sanitizeAvatarUrl(isset($claims['picture']) ? (string) $claims['picture'] : null);
+
+        $outcome = $this->upsertCustomerFromGoogleProfile($googleId, $email, $googleName, $googleAvatar);
+
+        if (isset($outcome['error'])) {
+            $status = $outcome['error'] === 'account_conflict' ? 409 : 403;
+            $message = $outcome['error'] === 'account_conflict'
+                ? 'This email is already linked to another Google account.'
+                : 'Your account is deactivated. Please contact store support.';
+
+            return response()->json([
+                'success' => false,
+                'message' => $message,
+            ], $status);
+        }
+
+        /** @var Customer $customer */
+        $customer = $outcome['customer'];
+        $isNew = !empty($outcome['is_new']);
+
+        return $this->issueCustomerSessionResponse($customer, $isNew, '/account/profile');
+    }
+
+    /**
+     * Find, link, or create a storefront Customer account atomically from verified Google profile claims.
+     *
+     * @return array{customer?: Customer, is_new?: bool, error?: string}
+     */
+    private function upsertCustomerFromGoogleProfile(
+        string $googleId,
+        string $email,
+        string $googleName,
+        ?string $googleAvatar
+    ): array {
+        return DB::transaction(function () use ($googleId, $email, $googleName, $googleAvatar) {
             $customer = Customer::where('google_id', $googleId)
                 ->orWhereRaw('LOWER(email) = ?', [$email])
                 ->orderByRaw('CASE WHEN google_id = ? THEN 0 ELSE 1 END', [$googleId])
                 ->first();
 
             if ($customer) {
-                // Prevent linking a different Google account to an already-linked customer email
                 if (!empty($customer->google_id) && !hash_equals((string) $customer->google_id, $googleId)) {
                     return ['error' => 'account_conflict'];
                 }
@@ -153,7 +307,6 @@ class GoogleAuthController extends Controller
                     return ['error' => 'account_inactive'];
                 }
 
-                // Preserve existing name, phone, address, password, loyalty points, and purchase history
                 $dirty = false;
                 if (empty($customer->google_id)) {
                     $customer->google_id = $googleId;
@@ -179,7 +332,6 @@ class GoogleAuthController extends Controller
                 return ['customer' => $customer, 'is_new' => false];
             }
 
-            // New storefront customer account (never assigned admin/staff privileges)
             $customer = Customer::create([
                 'name' => $googleName,
                 'email' => $email,
@@ -195,27 +347,31 @@ class GoogleAuthController extends Controller
 
             return ['customer' => $customer, 'is_new' => true];
         });
+    }
 
-        if (isset($outcome['error'])) {
-            return $this->redirectWithError($frontendBaseUrl, $outcome['error']);
+    /**
+     * Issue a Sanctum storefront token response for a verified Google customer.
+     */
+    private function issueCustomerSessionResponse(Customer $customer, bool $isNewCustomer, string $redirectTo): JsonResponse
+    {
+        if ($isNewCustomer) {
+            $customer->setRelation('addresses', collect([]));
+            $customer->sales_total_spent_cached = 0.0;
+            $customer->sales_completed_count_cached = 0;
+        } else {
+            $customer->loadMissing('addresses');
         }
 
-        /** @var Customer $customer */
-        $customer = $outcome['customer'];
+        $token = $customer->createToken('customer_storefront_token')->plainTextToken;
 
-        // 7. Issue a short-lived, single-use opaque exchange code instead of putting tokens in the URL
-        $exchangeCode = bin2hex(random_bytes(32));
-        Cache::put(
-            self::EXCHANGE_CACHE_PREFIX . $exchangeCode,
-            [
-                'customer_id' => $customer->id,
-                'redirect_to' => $redirectTo,
-                'is_new' => !empty($outcome['is_new']),
-            ],
-            now()->addSeconds(self::EXCHANGE_TTL_SECONDS)
-        );
-
-        return redirect()->away($frontendBaseUrl . '/auth/google/callback?code=' . urlencode($exchangeCode));
+        return response()->json([
+            'success' => true,
+            'message' => 'Signed in with Google successfully.',
+            'token' => $token,
+            'customer' => new CustomerResource($customer),
+            'is_new' => $isNewCustomer,
+            'redirect_to' => $this->sanitizeRedirectPath($redirectTo),
+        ]);
     }
 
     /**
@@ -258,22 +414,7 @@ class GoogleAuthController extends Controller
             ], 403);
         }
 
-        if ($isNewCustomer) {
-            $customer->setRelation('addresses', collect([]));
-            $customer->sales_total_spent_cached = 0.0;
-            $customer->sales_completed_count_cached = 0;
-        }
-
-        $token = $customer->createToken('customer_storefront_token')->plainTextToken;
-        $redirectTo = $this->sanitizeRedirectPath($payload['redirect_to'] ?? null);
-
-        return response()->json([
-            'success' => true,
-            'message' => 'Signed in with Google successfully.',
-            'token' => $token,
-            'customer' => new CustomerResource($customer),
-            'redirect_to' => $redirectTo,
-        ]);
+        return $this->issueCustomerSessionResponse($customer, $isNewCustomer, (string) ($payload['redirect_to'] ?? '/account/profile'));
     }
 
     /**

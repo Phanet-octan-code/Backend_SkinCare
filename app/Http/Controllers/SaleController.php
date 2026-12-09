@@ -135,7 +135,7 @@ class SaleController extends Controller
             abort(403, 'Unauthorized access to other cashiers\' transactions.');
         }
 
-        $sale->load(['user', 'customer', 'details.product.category']);
+        $sale->load(['user', 'customer', 'details.product.category', 'paymentTransactions']);
 
         if (request()->wantsJson()) {
             return response()->json([

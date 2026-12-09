@@ -9,6 +9,7 @@ use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\EmployeeController;
 use App\Http\Controllers\InventoryController;
 use App\Http\Controllers\LoyaltyAdminController;
+use App\Http\Controllers\PaymentTransactionController;
 use App\Http\Controllers\PosController;
 use App\Http\Controllers\PositionController;
 use App\Http\Controllers\ProductController;
@@ -67,6 +68,10 @@ Route::middleware(['auth', 'active'])->group(function () {
         Route::post('/sales/{sale}/cancel', [SaleController::class, 'cancel'])->name('sales.cancel');
         Route::post('/sales/{sale}/return', [SaleController::class, 'processReturn'])->name('sales.return');
         Route::post('/sales/{sale}/refund', [RefundController::class, 'store'])->name('sales.refund');
+
+        // Bakong KHQR Payment Ledger (Admin, Manager, Cashier)
+        Route::get('/payments', [PaymentTransactionController::class, 'index'])->name('payments.index');
+        Route::post('/payments/{payment}/verify', [PaymentTransactionController::class, 'verify'])->name('payments.verify');
 
         // Skincare Replenishment Subscriptions (Admin, Manager, Cashier)
         Route::get('/subscriptions', [SubscriptionController::class, 'index'])->name('subscriptions.index');

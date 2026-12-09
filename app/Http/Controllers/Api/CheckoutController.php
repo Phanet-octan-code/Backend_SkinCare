@@ -4,6 +4,8 @@ namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
 use App\Http\Resources\OrderResource;
+use App\Models\PaymentTransaction;
+use App\Services\BakongKhqrService;
 use App\Services\EcommerceCheckoutService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -12,7 +14,8 @@ use InvalidArgumentException;
 class CheckoutController extends Controller
 {
     public function __construct(
-        protected EcommerceCheckoutService $checkoutService
+        protected EcommerceCheckoutService $checkoutService,
+        protected BakongKhqrService $bakongService
     ) {}
 
     /**
@@ -23,12 +26,15 @@ class CheckoutController extends Controller
     {
         $customer = auth('sanctum')->user() ?? $request->user();
 
+        $zoneCode = strtolower(trim((string) $request->input('shipping_zone_code')));
+        $isNoDelivery = in_array($zoneCode, ['no_delivery', 'pickup', 'store_pickup'], true);
+
         $rules = [
             'items' => 'required|array|min:1',
             'items.*.product_id' => 'nullable|integer|exists:products,id',
             'items.*.bundle_id' => 'nullable|integer|exists:bundles,id',
             'items.*.qty' => 'required|integer|min:1',
-            'shipping_address' => 'required|string|max:500',
+            'shipping_address' => ($isNoDelivery ? 'nullable' : 'required') . '|string|max:500',
             'payment_type' => 'required|string|in:card,qr,cash,transfer,qris',
             'order_notes' => 'nullable|string|max:500',
             'coupon_code' => 'nullable|string|max:50',
@@ -76,11 +82,16 @@ class CheckoutController extends Controller
             'phone' => $validated['guest_phone'],
         ] : null;
 
+        $resolvedAddress = trim((string) ($validated['shipping_address'] ?? ''));
+        if ($isNoDelivery && $resolvedAddress === '') {
+            $resolvedAddress = 'No Delivery — Self-Pickup at Boutique';
+        }
+
         try {
             $sale = $this->checkoutService->processCheckout(
                 items: $validated['items'],
                 customer: $customer,
-                shippingAddress: $validated['shipping_address'],
+                shippingAddress: $resolvedAddress,
                 paymentType: $validated['payment_type'],
                 orderNotes: $validated['order_notes'] ?? null,
                 guestInfo: $guestInfo,
@@ -135,6 +146,7 @@ class CheckoutController extends Controller
         $validated = $request->validate([
             'payment_type' => 'required|string|in:card,qr,cash,transfer',
             'transaction_ref' => 'nullable|string|max:100',
+            'transaction_hash' => 'nullable|string|max:128',
         ]);
 
         if ($sale->payment_status === \App\Models\Sale::PAYMENT_PAID) {
@@ -142,6 +154,37 @@ class CheckoutController extends Controller
                 'success' => true,
                 'message' => 'Payment has already been confirmed.',
                 'order' => new OrderResource($sale->load(['details.product', 'customer'])),
+            ]);
+        }
+
+        // Strict server-side Bakong verification: never mark QR orders as paid without Bakong Open API proof
+        if ($validated['payment_type'] === 'qr') {
+            $payment = PaymentTransaction::where('sale_id', $sale->id)
+                ->where('payment_gateway', 'bakong_khqr')
+                ->latest('id')
+                ->first();
+
+            if (!$payment) {
+                return response()->json([
+                    'success' => false,
+                    'message' => 'No Bakong KHQR payment session exists for this order. Please generate a KHQR code first.',
+                ], 422);
+            }
+
+            $result = $this->bakongService->checkAndVerifyPayment($payment, $validated['transaction_hash'] ?? null);
+            if (!$result['verified']) {
+                return response()->json([
+                    'success' => false,
+                    'status' => $result['status'],
+                    'message' => $result['message'],
+                    'error_code' => $result['error_code'] ?? 'bakong_unverified',
+                ], $result['status'] === PaymentTransaction::STATUS_PENDING ? 202 : 422);
+            }
+
+            return response()->json([
+                'success' => true,
+                'message' => $result['message'],
+                'order' => new OrderResource($result['order']),
             ]);
         }
 

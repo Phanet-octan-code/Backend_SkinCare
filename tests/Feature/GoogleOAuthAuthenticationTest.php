@@ -8,6 +8,7 @@ use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\Http;
 use Laravel\Socialite\Contracts\Provider as SocialiteProvider;
 use Laravel\Socialite\Facades\Socialite;
 use Laravel\Socialite\Two\InvalidStateException;
@@ -389,5 +390,93 @@ class GoogleOAuthAuthenticationTest extends TestCase
             'redirect_uri=' . urlencode('https://backend-skincare-ng5o.onrender.com/api/auth/google/callback'),
             $location
         );
+    }
+
+    #[Test]
+    public function google_config_returns_public_client_id_without_exposing_secret(): void
+    {
+        $res = $this->getJson('/api/auth/google/config');
+        $res->assertStatus(200)
+            ->assertJson([
+                'configured' => true,
+                'client_id' => 'test-google-client-id.apps.googleusercontent.com',
+            ])
+            ->assertJsonMissingPath('client_secret');
+    }
+
+    #[Test]
+    public function google_one_tap_registers_new_customer_and_validates_token_claims(): void
+    {
+        Http::fake([
+            'https://oauth2.googleapis.com/tokeninfo*' => Http::sequence()
+                ->push([
+                    'iss' => 'https://accounts.google.com',
+                    'aud' => 'test-google-client-id.apps.googleusercontent.com',
+                    'sub' => 'google-onetap-user-101',
+                    'email' => 'channeloctan@gmail.com',
+                    'email_verified' => 'true',
+                    'name' => 'Channel Octan',
+                    'picture' => 'https://lh3.googleusercontent.com/a/channel-octan',
+                    'exp' => (string) (time() + 3600),
+                ], 200)
+                ->push([
+                    'iss' => 'https://accounts.google.com',
+                    'aud' => 'wrong-client-id.apps.googleusercontent.com',
+                    'sub' => 'google-attacker-999',
+                    'email' => 'attacker@gmail.com',
+                    'email_verified' => 'true',
+                    'exp' => (string) (time() + 3600),
+                ], 200)
+                ->push([
+                    'iss' => 'https://accounts.google.com',
+                    'aud' => 'test-google-client-id.apps.googleusercontent.com',
+                    'sub' => 'google-unverified-777',
+                    'email' => 'unverified.onetap@gmail.com',
+                    'email_verified' => 'false',
+                    'exp' => (string) (time() + 3600),
+                ], 200)
+                ->push([
+                    'iss' => 'https://accounts.google.com',
+                    'aud' => 'test-google-client-id.apps.googleusercontent.com',
+                    'sub' => 'google-expired-888',
+                    'email' => 'expired.onetap@gmail.com',
+                    'email_verified' => 'true',
+                    'exp' => (string) (time() - 60),
+                ], 200),
+        ]);
+
+        // 1. Valid One Tap credential registers new customer and returns Sanctum token
+        $okRes = $this->postJson('/api/auth/google/one-tap', [
+            'credential' => 'valid.google.jwt.token',
+        ]);
+        $okRes->assertStatus(200)
+            ->assertJsonPath('success', true)
+            ->assertJsonPath('is_new', true)
+            ->assertJsonPath('customer.email', 'channeloctan@gmail.com')
+            ->assertJsonPath('customer.name', 'Channel Octan')
+            ->assertJsonPath('customer.auth_provider', 'google')
+            ->assertJsonPath('customer.membership_level', 'Bronze');
+
+        $token = $okRes->json('token');
+        $this->assertNotEmpty($token);
+        $this->assertDatabaseHas('customers', [
+            'email' => 'channeloctan@gmail.com',
+            'google_id' => 'google-onetap-user-101',
+        ]);
+
+        // 2. Reject wrong audience
+        $this->postJson('/api/auth/google/one-tap', [
+            'credential' => 'wrong.audience.jwt',
+        ])->assertStatus(401);
+
+        // 3. Reject unverified email
+        $this->postJson('/api/auth/google/one-tap', [
+            'credential' => 'unverified.email.jwt',
+        ])->assertStatus(403);
+
+        // 4. Reject expired token
+        $this->postJson('/api/auth/google/one-tap', [
+            'credential' => 'expired.token.jwt',
+        ])->assertStatus(401);
     }
 }

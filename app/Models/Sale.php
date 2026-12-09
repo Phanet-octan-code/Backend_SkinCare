@@ -131,6 +131,11 @@ class Sale extends Model
         return $this->hasMany(SaleDetail::class);
     }
 
+    public function paymentTransactions(): HasMany
+    {
+        return $this->hasMany(PaymentTransaction::class);
+    }
+
     public function scopeCompleted($query)
     {
         return $this->scopeCompletedRevenue($query);

@@ -44,10 +44,18 @@
             @if(auth()->user()->isCashier())
             <li class="sidebar-menu-item">
                 <a href="{{ route('sales.index') }}" 
-                   class="sidebar-link {{ request()->routeIs('sales.index') ? 'active' : '' }}"
+                   class="sidebar-link {{ request()->routeIs('sales.*') ? 'active' : '' }}"
                    data-bs-toggle="tooltip" data-bs-placement="right" title="{{ __('messages.sales_history') }}">
                     <i class="bi bi-receipt"></i>
                     <span class="nav-label">{{ __('messages.sales_history') }}</span>
+                </a>
+            </li>
+            <li class="sidebar-menu-item">
+                <a href="{{ route('payments.index') }}" 
+                   class="sidebar-link {{ request()->routeIs('payments.*') ? 'active' : '' }}"
+                   data-bs-toggle="tooltip" data-bs-placement="right" title="KHQR Payments">
+                    <i class="bi bi-qr-code-scan"></i>
+                    <span class="nav-label">KHQR Payments</span>
                 </a>
             </li>
             <li class="sidebar-menu-item">

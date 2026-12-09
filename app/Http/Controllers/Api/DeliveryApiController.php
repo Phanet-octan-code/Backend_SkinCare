@@ -189,7 +189,7 @@ class DeliveryApiController extends Controller
     /**
      * Generate dynamic Bakong KHQR payload with deep links and MD5 transaction hash.
      */
-    public function generateKhqr(Request $request): JsonResponse
+    public function generateKhqr(Request $request, \App\Services\BakongKhqrService $bakongService): JsonResponse
     {
         $validated = $request->validate([
             'amount' => 'required|numeric|min:0.01',
@@ -202,57 +202,24 @@ class DeliveryApiController extends Controller
         $curr = strtoupper($validated['currency'] ?? 'USD');
         $invoice = $validated['invoice_number'] ?? ('INV-' . date('Ymd') . '-' . rand(1000, 9999));
 
-        // Format amount: USD 2 decimals, KHR rounded integer
-        $formattedAmount = ($curr === 'KHR') ? number_format(round($amount), 0, '', '') : number_format($amount, 2, '.', '');
-
-        // Merchant Bakong Account info
-        $merchantAccount = 'skincare_store@aclb';
-        $merchantName = 'SKINORA LUXE CAMBODIA';
-        $merchantCity = 'Phnom Penh';
-
-        // EMVCo compliant Bakong KHQR Tag 00 to 63
-        // 00: Payload Format (01)
-        // 01: Point of Initiation (12 = Dynamic)
-        // 29/30: Merchant Account Information
-        // 53: Transaction Currency (840 for USD, 116 for KHR)
-        // 54: Transaction Amount
-        // 58: Country Code (KH)
-        // 59: Merchant Name
-        // 60: Merchant City
-        // 62: Additional Data (Bill Number / Invoice)
-        $currencyCode = ($curr === 'KHR') ? '116' : '840';
-
-        $qrData = "000201010212";
-        $merchantField = "00" . sprintf("%02d", strlen($merchantAccount)) . $merchantAccount;
-        $merchantTag = "29" . sprintf("%02d", strlen($merchantField)) . $merchantField;
-        $qrData .= $merchantTag;
-        $qrData .= "52045999"; // Merchant Category Code
-        $qrData .= "5303" . $currencyCode;
-        $qrData .= "54" . sprintf("%02d", strlen($formattedAmount)) . $formattedAmount;
-        $qrData .= "5802KH";
-        $qrData .= "59" . sprintf("%02d", strlen($merchantName)) . $merchantName;
-        $qrData .= "60" . sprintf("%02d", strlen($merchantCity)) . $merchantCity;
-
-        $additionalData = "01" . sprintf("%02d", strlen($invoice)) . $invoice;
-        $qrData .= "62" . sprintf("%02d", strlen($additionalData)) . $additionalData;
-
-        // Calculate CRC16 checksum for 6304
-        $qrDataForCrc = $qrData . "6304";
-        $crc = $this->calculateCrc16($qrDataForCrc);
-        $fullQrPayload = $qrDataForCrc . strtoupper(sprintf("%04x", $crc));
-
-        $md5Hash = md5($fullQrPayload);
-        $deepLink = "bakong://qr?data=" . urlencode($fullQrPayload);
+        $formattedAmount = ($curr === 'KHR') ? (float) round($amount) : round($amount, 2);
+        $khqr = $bakongService->generateDynamicKhqrPayload(
+            amount: $formattedAmount,
+            currency: $curr,
+            billReference: $invoice,
+            purpose: 'Order ' . $invoice
+        );
 
         return response()->json([
             'success' => true,
-            'qr_payload' => $fullQrPayload,
-            'md5' => $md5Hash,
-            'deep_link' => $deepLink,
+            'qr_payload' => $khqr['qr'],
+            'md5' => $khqr['md5'],
+            'deep_link' => 'bakong://qr?data=' . urlencode($khqr['qr']),
             'currency' => $curr,
-            'amount' => (float)$formattedAmount,
-            'merchant_name' => $merchantName,
-            'merchant_account' => $merchantAccount,
+            'amount' => $formattedAmount,
+            'merchant_name' => config('bakong.merchant_name', 'PHANET THAI'),
+            'merchant_account' => config('bakong.account_id', 'abaakhppxxx@abaa'),
+            'acquiring_bank' => config('bakong.acquiring_bank', 'ABA Bank'),
             'invoice_number' => $invoice,
         ]);
     }

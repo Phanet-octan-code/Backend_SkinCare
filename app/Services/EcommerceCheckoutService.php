@@ -294,18 +294,11 @@ class EcommerceCheckoutService
         $netTaxable = max(0.00, $subtotal - $totalDiscount);
         $tax = round($netTaxable * ($taxPercent / 100), 2);
 
-        // Resolve regional shipping zone and fees
-        $zone = \App\Models\ShippingZone::resolveForAddress($shippingAddress, $shippingZoneCode);
-        $standardFee = $zone ? (float) $zone->standard_fee : 3.00;
-        $freeThreshold = $zone ? (float) $zone->free_shipping_threshold : 50.00;
-
-        $hasTierFreeShip = $customer && (strtolower($customer->membership_level ?? '') === 'platinum');
-        $isFreeShipping = ($appliedCoupon && $appliedCoupon['type'] === 'shipping')
-            || $hasTierFreeShip
-            || ($freeThreshold > 0 && $netTaxable >= $freeThreshold)
-            || $netTaxable == 0.00;
-
-        $shippingFee = $isFreeShipping ? 0.00 : $standardFee;
+        // Resolve regional shipping zone and fees (supports no_delivery / self-pickup)
+        $shipping = $this->resolveShippingBreakdown($shippingAddress, $shippingZoneCode, $customer, $netTaxable, $appliedCoupon);
+        $zone = $shipping['zone'];
+        $freeThreshold = $shipping['free_threshold'];
+        $shippingFee = $shipping['shipping_fee'];
         $finalTotal = round($netTaxable + $tax + $shippingFee, 2);
 
         $orderCurrency = in_array(strtoupper($currency ?? ''), ['USD', 'KHR'], true)
@@ -594,17 +587,10 @@ class EcommerceCheckoutService
             $netTaxable = max(0.00, $subtotal - $totalDiscount);
             $tax = round($netTaxable * ($taxPercent / 100), 2);
 
-            $zone = \App\Models\ShippingZone::resolveForAddress($shippingAddress, $shippingZoneCode);
-            $standardFee = $zone ? (float) $zone->standard_fee : 3.00;
-            $freeThreshold = $zone ? (float) $zone->free_shipping_threshold : 50.00;
-
-            $hasTierFreeShip = $resolvedCustomer && (strtolower($resolvedCustomer->membership_level ?? '') === 'platinum');
-            $isFreeShipping = ($appliedCoupon && $appliedCoupon['type'] === 'shipping')
-                || $hasTierFreeShip
-                || ($freeThreshold > 0 && $netTaxable >= $freeThreshold)
-                || $netTaxable == 0.00;
-
-            $shippingFee = $isFreeShipping ? 0.00 : $standardFee;
+            $shipping = $this->resolveShippingBreakdown($shippingAddress, $shippingZoneCode, $resolvedCustomer, $netTaxable, $appliedCoupon);
+            $zone = $shipping['zone'];
+            $shippingFee = $shipping['shipping_fee'];
+            $isNoDelivery = $shipping['is_no_delivery'];
             $finalTotal = round($netTaxable + $tax + $shippingFee, 2);
 
             // Determine locked order currency and historical exchange rate at time of creation
@@ -620,7 +606,10 @@ class EcommerceCheckoutService
             $paymentStatus = Sale::PAYMENT_PENDING;
             $orderStatus = Sale::STATUS_PENDING;
 
-            if ($paymentType === 'cash') {
+            if ($finalTotal <= 0.00) {
+                $paymentStatus = Sale::PAYMENT_PAID;
+                $orderStatus = Sale::STATUS_CONFIRMED;
+            } elseif ($paymentType === 'cash') {
                 $paymentStatus = Sale::PAYMENT_PENDING;
                 $orderStatus = Sale::STATUS_CONFIRMED;
             }
@@ -628,7 +617,11 @@ class EcommerceCheckoutService
             // Notes
             $notesArr = [];
             if ($orderNotes) $notesArr[] = trim($orderNotes);
-            if ($zone) $notesArr[] = "[Zone: {$zone->name_en}]";
+            if ($isNoDelivery) {
+                $notesArr[] = '[No Delivery / Store Pickup]';
+            } elseif ($zone) {
+                $notesArr[] = "[Zone: {$zone->name_en}]";
+            }
             if ($appliedCoupon) $notesArr[] = "[Coupon: {$appliedCoupon['code']} (-" . Setting::formatMoney($couponDiscount) . ")]";
             if ($appliedReferral) $notesArr[] = "[Referral: {$appliedReferral['code']} (-" . Setting::formatMoney($referralDiscount) . ")]";
             if ($loyaltyDiscount > 0) $notesArr[] = "[Loyalty: -{$pointsToRedeem} pts (-" . Setting::formatMoney($loyaltyDiscount) . ")]";
@@ -644,7 +637,7 @@ class EcommerceCheckoutService
                 'tax' => round($tax, 2),
                 'shipping_fee' => round($shippingFee, 2),
                 'shipping_zone_id' => $zone?->id,
-                'shipping_zone_name' => $zone?->name_en,
+                'shipping_zone_name' => $isNoDelivery ? 'No Delivery (Self-Pickup)' : $zone?->name_en,
                 'final_total' => round($finalTotal, 2),
                 'applied_referral_code' => $referralCode ? strtoupper(trim($referralCode)) : null,
                 'loyalty_points_redeemed' => $pointsToRedeem,
@@ -755,5 +748,46 @@ class EcommerceCheckoutService
 
             return $sale;
         });
+    }
+
+    /**
+     * Resolve delivery zone and shipping fee uniformly for quotes and checkout orders.
+     * Supports 'no_delivery' / 'pickup' / 'store_pickup' with zero shipping fee.
+     *
+     * @return array{zone: ?\App\Models\ShippingZone, shipping_fee: float, free_threshold: float, is_no_delivery: bool}
+     */
+    private function resolveShippingBreakdown(
+        ?string $shippingAddress,
+        ?string $shippingZoneCode,
+        ?Customer $customer,
+        float $netTaxable,
+        ?array $appliedCoupon
+    ): array {
+        $normalizedCode = strtolower(trim((string) $shippingZoneCode));
+        if (in_array($normalizedCode, ['no_delivery', 'pickup', 'store_pickup'], true)) {
+            return [
+                'zone' => null,
+                'shipping_fee' => 0.00,
+                'free_threshold' => 0.00,
+                'is_no_delivery' => true,
+            ];
+        }
+
+        $zone = \App\Models\ShippingZone::resolveForAddress($shippingAddress, $shippingZoneCode);
+        $standardFee = $zone ? (float) $zone->standard_fee : 3.00;
+        $freeThreshold = $zone ? (float) $zone->free_shipping_threshold : 50.00;
+
+        $hasTierFreeShip = $customer && (strtolower($customer->membership_level ?? '') === 'platinum');
+        $isFreeShipping = ($appliedCoupon && $appliedCoupon['type'] === 'shipping')
+            || $hasTierFreeShip
+            || ($freeThreshold > 0 && $netTaxable >= $freeThreshold)
+            || $netTaxable == 0.00;
+
+        return [
+            'zone' => $zone,
+            'shipping_fee' => $isFreeShipping ? 0.00 : $standardFee,
+            'free_threshold' => $freeThreshold,
+            'is_no_delivery' => false,
+        ];
     }
 }

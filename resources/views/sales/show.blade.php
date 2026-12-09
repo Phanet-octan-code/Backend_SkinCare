@@ -137,6 +137,29 @@
                 @endif
             </div>
             @endif
+
+            @if($sale->paymentTransactions->isNotEmpty())
+            <div class="border-top pt-3 mt-3 small">
+                <div class="fw-bold text-dark mb-2">Bakong KHQR & Gateway Audit</div>
+                @foreach($sale->paymentTransactions as $tx)
+                <div class="p-2 rounded bg-light border mb-2">
+                    <div class="d-flex justify-content-between align-items-center mb-1">
+                        <span class="font-monospace fw-semibold">#PAY-{{ $tx->id }}</span>
+                        <x-status-badge :status="$tx->status" />
+                    </div>
+                    <div class="text-muted">Amount: <strong class="text-dark">{{ $tx->getDisplayAmount() }} ({{ strtoupper($tx->currency) }})</strong></div>
+                    @if($tx->transaction_reference)
+                        <div class="text-muted font-monospace" style="font-size: 0.72rem;">Ref: {{ $tx->transaction_reference }}</div>
+                    @endif
+                    @if($tx->transaction_hash)
+                        <div class="text-success font-monospace text-truncate" style="font-size: 0.72rem;" title="{{ $tx->transaction_hash }}">
+                            Hash: {{ $tx->transaction_hash }}
+                        </div>
+                    @endif
+                </div>
+                @endforeach
+            </div>
+            @endif
         </x-card>
     </div>
 </div>

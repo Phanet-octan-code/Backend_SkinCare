@@ -214,4 +214,30 @@ class LocalizationCurrencyAndShippingZonesTest extends TestCase
         $this->assertEquals(4100.0, (float) $orderRes->json('data.exchange_rate'));
         $this->assertEquals(215250.0, (float) $orderRes->json('data.currency_final_total'));
     }
+
+    public function test_no_delivery_option_sets_zero_shipping_and_allows_checkout_without_street_address(): void
+    {
+        $quoteRes = $this->postJson('/api/v1/cart/quote', [
+            'items' => [['product_id' => $this->product->id, 'qty' => 1]],
+            'shipping_zone_code' => 'no_delivery',
+        ]);
+        $quoteRes->assertOk()
+            ->assertJsonPath('data.shipping_zone', null);
+        $this->assertEquals(0.0, (float) $quoteRes->json('data.shipping_fee'));
+
+        $checkoutRes = $this->actingAs($this->customer, 'sanctum')
+            ->postJson('/api/v1/customer/checkout', [
+                'items' => [['product_id' => $this->product->id, 'qty' => 1]],
+                'shipping_zone_code' => 'no_delivery',
+                'payment_type' => 'qr',
+                'currency' => 'USD',
+            ]);
+
+        $checkoutRes->assertCreated();
+        $sale = Sale::find($checkoutRes->json('order.id'));
+        $this->assertNotNull($sale);
+        $this->assertEquals(0.0, (float) $sale->shipping_fee);
+        $this->assertEquals('No Delivery (Self-Pickup)', $sale->shipping_zone_name);
+        $this->assertStringContainsString('No Delivery', (string) $sale->shipping_address);
+    }
 }

@@ -11,14 +11,19 @@
             'icon' => 'bi-check-circle',
             'label' => ucfirst($status),
         ],
-        'inactive', 'cancelled', 'deactivated', 'absent', 'out_of_stock' => [
+        'inactive', 'cancelled', 'deactivated', 'absent', 'out_of_stock', 'failed' => [
             'class' => 'bg-danger-subtle text-danger border border-danger-subtle',
             'icon' => 'bi-slash-circle',
             'label' => ucfirst($status),
         ],
-        'pending', 'late', 'partial', 'in_transit' => [
+        'pending', 'late', 'partial', 'in_transit', 'expired' => [
             'class' => 'bg-warning-subtle text-warning border border-warning-subtle',
             'icon' => 'bi-clock-history',
+            'label' => ucfirst($status),
+        ],
+        'processing' => [
+            'class' => 'bg-info-subtle text-info border border-info-subtle',
+            'icon' => 'bi-hourglass-split',
             'label' => ucfirst($status),
         ],
         'low', 'low_stock' => [

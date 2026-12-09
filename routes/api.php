@@ -29,7 +29,9 @@ Route::prefix('auth')->group(function () {
         Route::get('/google/callback', [GoogleAuthController::class, 'callback']);
     });
 
+    Route::middleware('throttle:60,1')->get('/google/config', [GoogleAuthController::class, 'config']);
     Route::middleware('throttle:30,1')->post('/google/exchange', [GoogleAuthController::class, 'exchange']);
+    Route::middleware('throttle:30,1')->post('/google/one-tap', [GoogleAuthController::class, 'oneTap']);
 
     Route::middleware(['auth:sanctum', 'throttle:120,1'])->group(function () {
         Route::post('/logout', [CustomerAuthController::class, 'logout']);
@@ -97,10 +99,26 @@ Route::prefix('v1')->middleware(['throttle:120,1'])->group(function () {
     });
 
     // ──────────────────────────────────────────────
-    // 3. CHECKOUT & ORDERS (Guest or Authenticated)
+    // 3. CHECKOUT, BAKONG KHQR PAYMENTS & ORDERS (Guest or Authenticated)
     // ──────────────────────────────────────────────
     Route::post('/customer/checkout', [CheckoutController::class, 'checkout']);
-    Route::post('/orders/{order}/verify-payment', [CheckoutController::class, 'verifyPayment']);
+    Route::post('/orders/{order}/verify-payment', [CheckoutController::class, 'verifyPayment'])
+        ->middleware('throttle:30,1');
+
+    Route::prefix('payments/bakong')->group(function () {
+        Route::post('/khqr', [\App\Http\Controllers\Api\BakongPaymentController::class, 'createKhqr'])
+            ->middleware('throttle:30,1');
+        Route::post('/verify', [\App\Http\Controllers\Api\BakongPaymentController::class, 'verify'])
+            ->middleware('throttle:30,1');
+        Route::get('/{payment}', [\App\Http\Controllers\Api\BakongPaymentController::class, 'show'])
+            ->middleware('throttle:60,1');
+        Route::get('/{payment}/status', [\App\Http\Controllers\Api\BakongPaymentController::class, 'status'])
+            ->middleware('throttle:60,1');
+        Route::post('/{payment}/refresh', [\App\Http\Controllers\Api\BakongPaymentController::class, 'refresh'])
+            ->middleware('throttle:20,1');
+        Route::post('/{payment}/cancel', [\App\Http\Controllers\Api\BakongPaymentController::class, 'cancel'])
+            ->middleware('throttle:20,1');
+    });
 
     // ──────────────────────────────────────────────
     // 4. AUTHENTICATED CUSTOMER PORTAL & DASHBOARD (Sanctum)
@@ -132,6 +150,9 @@ Route::prefix('v1')->middleware(['throttle:120,1'])->group(function () {
             Route::get('/orders', [CustomerOrderController::class, 'index']);
             Route::get('/orders/{order}', [CustomerOrderController::class, 'show']);
             Route::post('/orders/{order}/cancel', [CustomerOrderController::class, 'cancel']);
+
+            // Customer Payment History
+            Route::get('/payments', [\App\Http\Controllers\Api\BakongPaymentController::class, 'history']);
 
             // Wishlist
             Route::get('/wishlist', [CustomerWishlistController::class, 'index']);
